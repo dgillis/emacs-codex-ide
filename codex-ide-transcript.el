@@ -2435,52 +2435,52 @@ without interpreting shell metacharacters inside quoted strings."
         quote
         escaping
         in-word
-        (word "")
+        word-chars
         words)
     (while (< index length)
       (let ((char (aref command index)))
         (cond
          (escaping
-          (setq word (concat word (char-to-string char))
-                in-word t
+          (push char word-chars)
+          (setq in-word t
                 escaping nil))
          ((and quote (eq quote ?\'))
           (if (eq char quote)
               (setq quote nil)
-            (setq word (concat word (char-to-string char))
-                  in-word t)))
+            (push char word-chars)
+            (setq in-word t)))
          ((eq char ?\\)
           (setq escaping t
                 in-word t))
          (quote
           (if (eq char quote)
               (setq quote nil)
-            (setq word (concat word (char-to-string char))
-                  in-word t)))
+            (push char word-chars)
+            (setq in-word t)))
          ((or (eq char ?\') (eq char ?\"))
           (setq quote char
                 in-word t))
          ((memq char '(?\s ?\t ?\n))
           (when in-word
-            (push word words)
-            (setq word ""
+            (push (mapconcat #'char-to-string (nreverse word-chars) "") words)
+            (setq word-chars nil
                   in-word nil)))
          ((eq char ?|)
           (when in-word
-            (push word words)
-            (setq word ""
+            (push (mapconcat #'char-to-string (nreverse word-chars) "") words)
+            (setq word-chars nil
                   in-word nil))
           (push "|" words))
          (t
-          (setq word (concat word (char-to-string char))
-                in-word t))))
+          (push char word-chars)
+          (setq in-word t))))
       (setq index (1+ index)))
     (when (or quote escaping)
       (setq words nil
             in-word nil
-            word ""))
+            word-chars nil))
     (when in-word
-      (push word words))
+      (push (mapconcat #'char-to-string (nreverse word-chars) "") words))
     (nreverse words)))
 
 (defun codex-ide--split-shell-pipeline (command)
