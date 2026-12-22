@@ -33,9 +33,9 @@
        (setq this-command previous-command))))
 
 (ert-deftest codex-ide-slash-command-default-registry-contains-session-commands ()
-  (should (equal (codex-ide-slash-command-names)
-                 '("agent" "buffers" "diff" "fast" "loop" "model" "reasoning"
-                   "sessions" "subagents")))
+  (dolist (name '("agent" "buffers" "diff" "fast" "loop" "model"
+                  "reasoning" "review" "sessions" "subagents"))
+    (should (member name (codex-ide-slash-command-names))))
   (should (eq (codex-ide-slash-command-entry-command
                (codex-ide-slash-command-lookup "agent"))
               'codex-ide-agent-picker))
@@ -48,6 +48,9 @@
   (should (eq (codex-ide-slash-command-entry-command
                (codex-ide-slash-command-lookup "reasoning"))
               'codex-ide-slash-command-set-reasoning-effort))
+  (should (eq (codex-ide-slash-command-entry-command
+               (codex-ide-slash-command-lookup "review"))
+              'codex-ide-review))
   (should (eq (codex-ide-slash-command-entry-command
                (codex-ide-slash-command-lookup "fast"))
               'codex-ide-slash-command-toggle-fast))

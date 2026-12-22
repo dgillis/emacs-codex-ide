@@ -10,6 +10,72 @@
 (require 'codex-ide)
 (require 'codex-ide-test-fixtures)
 
+(ert-deftest codex-ide-review-sends-the-selected-target ()
+  (codex-ide-test-with-fake-processes
+    (with-temp-buffer
+      (let ((session (make-codex-ide-session
+                      :buffer (current-buffer)
+                      :process (make-pipe-process :name "review-test")
+                      :thread-id "thread-1"))
+            request)
+        (setq-local codex-ide--session session)
+        (pcase-dolist (`(,choice ,input ,target)
+                       '(("Uncommitted changes" nil
+                          ((type . "uncommittedChanges")))
+                         ("Compare with a base branch" " main "
+                          ((type . "baseBranch") (branch . "main")))
+                         ("Review a commit" " abc123 "
+                          ((type . "commit") (sha . "abc123")))))
+          (setq request nil)
+          (cl-letf (((symbol-function 'completing-read)
+                     (lambda (&rest _) choice))
+                    ((symbol-function 'read-string)
+                     (lambda (&rest _) input))
+                    ((symbol-function 'codex-ide--request-sync)
+                     (lambda (&rest args) (setq request args))))
+            (codex-ide-review))
+          (should (equal request
+                         (list session "review/start"
+                               `((threadId . "thread-1") (target . ,target))))))))))
+
+(ert-deftest codex-ide-review-custom-instructions-remain-editable-after-error ()
+  (codex-ide-test-with-fixture temporary-file-directory
+    (codex-ide-test-with-fake-processes
+      (with-temp-buffer
+        (let ((session (make-codex-ide-session
+                        :buffer (current-buffer)
+                        :process (make-pipe-process :name "review-test")
+                        :thread-id "thread-1"))
+              (instructions "Check the error handling.\nKeep it concise.")
+              (reject-request t)
+              buffer)
+          (setq-local codex-ide--session session)
+          (cl-letf (((symbol-function 'completing-read)
+                     (lambda (&rest _) "Custom instructions"))
+                    ((symbol-function 'codex-ide-display-buffer)
+                     (lambda (buffer &rest _) buffer))
+                    ((symbol-function 'codex-ide--request-sync)
+                     (lambda (request-session method params)
+                       (should (eq request-session session))
+                       (should (equal method "review/start"))
+                       (should (equal params
+                                      `((threadId . "thread-1")
+                                        (target . ((type . "custom")
+                                                   (instructions . ,instructions))))))
+                       (when reject-request
+                         (user-error "Review request rejected")))))
+            (setq buffer (codex-ide-review))
+            (with-current-buffer buffer
+              (insert instructions)
+              (should-error (codex-ide-review-submit-instructions)
+                            :type 'user-error)
+              (should (buffer-live-p buffer))
+              (should (equal (buffer-string) instructions))
+              (should-not buffer-read-only)
+              (setq reject-request nil)
+              (codex-ide-review-submit-instructions))
+            (should-not (buffer-live-p buffer))))))))
+
 (ert-deftest codex-ide-review-start-preserves-the-editable-draft ()
   (codex-ide-test-with-fixture temporary-file-directory
     (codex-ide-test-with-fake-processes
