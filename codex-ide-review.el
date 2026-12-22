@@ -28,16 +28,6 @@
     "Custom instructions")
   "Choices shown by the `/review' target picker.")
 
-(defvar codex-ide-review-instructions-mode-map
-  (let ((map (make-sparse-keymap)))
-    (set-keymap-parent map text-mode-map)
-    (define-key map (kbd "C-c C-c")
-                #'codex-ide-review-submit-instructions)
-    (define-key map (kbd "C-c C-k")
-                #'codex-ide-review-cancel-instructions)
-    map)
-  "Keymap for `codex-ide-review-instructions-mode'.")
-
 (define-derived-mode codex-ide-review-instructions-mode text-mode
   "Codex Review"
   "Major mode for entering custom Codex review instructions.
@@ -45,6 +35,11 @@
 Use `C-c C-c' to start the review and `C-c C-k' to cancel it."
   (setq-local header-line-format
               "Enter review instructions; C-c C-c starts, C-c C-k cancels."))
+
+(define-key codex-ide-review-instructions-mode-map (kbd "C-c C-c")
+            #'codex-ide-review-submit-instructions)
+(define-key codex-ide-review-instructions-mode-map (kbd "C-c C-k")
+            #'codex-ide-review-cancel-instructions)
 
 (defun codex-ide-review--ensure-session-ready (session)
   "Signal a user error unless SESSION is live, threaded, and idle."

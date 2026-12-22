@@ -10,6 +10,19 @@
 (require 'codex-ide)
 (require 'codex-ide-test-fixtures)
 
+(ert-deftest codex-ide-review-reload-updates-the-existing-instructions-keymap ()
+  (let ((codex-ide-review-instructions-mode-map (make-sparse-keymap)))
+    (define-key codex-ide-review-instructions-mode-map (kbd "C-c C-c") #'ignore)
+    (define-key codex-ide-review-instructions-mode-map (kbd "C-c C-z") #'ignore)
+    (load "codex-ide-review.el" nil t)
+    (with-temp-buffer
+      (codex-ide-review-instructions-mode)
+      (should (eq (key-binding (kbd "C-c C-c"))
+                  #'codex-ide-review-submit-instructions))
+      (should (eq (key-binding (kbd "C-c C-k"))
+                  #'codex-ide-review-cancel-instructions))
+      (should (eq (key-binding (kbd "C-c C-z")) #'ignore)))))
+
 (ert-deftest codex-ide-review-sends-the-selected-target ()
   (codex-ide-test-with-fake-processes
     (with-temp-buffer
