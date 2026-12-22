@@ -7203,17 +7203,18 @@ LOCAL-IMAGES and IMAGE-DETAIL are forwarded to the queued turn payload."
      (length prompt-to-send))
     (message "Queued prompt for the next Codex turn")))
 
-(defun codex-ide--slash-command-detail-line (session text)
-  "Append slash command detail TEXT to SESSION's transcript."
+(defun codex-ide--slash-command-detail-line (session marker text)
+  "Insert slash command detail TEXT at MARKER in SESSION's transcript."
   (when (and (stringp text)
              (not (string-empty-p text)))
-    (codex-ide--append-item-detail-text
-     (codex-ide-session-buffer session)
+    (codex-ide--insert-item-detail-text-at-marker
+     (codex-ide-session-buffer session) marker
      (codex-ide--item-detail-line text))))
 
 (defun codex-ide--append-slash-command-start (session entry)
-  "Append a slash command start block for ENTRY to SESSION's transcript."
-  (let ((buffer (codex-ide-session-buffer session)))
+  "Append a slash command block for ENTRY in SESSION and return its detail marker."
+  (let ((buffer (codex-ide-session-buffer session))
+        detail-marker)
     (when (buffer-live-p buffer)
       (with-current-buffer buffer
         (let* ((restore-point (codex-ide--input-point-marker session))
@@ -7246,34 +7247,38 @@ LOCAL-IMAGES and IMAGE-DETAIL are forwarded to the queued turn payload."
                          (codex-ide-slash-command-entry-command entry)))
                        'codex-ide-item-detail-face
                        (codex-ide--item-detail-text-properties))))
+                 (setq detail-marker (copy-marker (cdr range)))
                  (codex-ide--finish-transcript-append
                   buffer
                   inserted-at
                   (cdr range)
                   active-boundary
                   advance-active-boundary
-                  session)))))))))))
+                  session)))))))))
+    detail-marker))
 
-(defun codex-ide--record-slash-command-message (session text)
-  "Record slash command message TEXT in SESSION's transcript."
+(defun codex-ide--record-slash-command-message (session marker text)
+  "Record slash command message TEXT at MARKER in SESSION's transcript."
   (when (stringp text)
     (dolist (line (split-string (string-trim-right text) "\n"))
       (unless (string-empty-p (string-trim line))
-        (codex-ide--slash-command-detail-line session line)))))
+        (codex-ide--slash-command-detail-line session marker line)))))
 
-(defun codex-ide--slash-command-block-trailing-spacing (session)
-  "Append trailing spacing after SESSION's slash command block."
-  (codex-ide--append-agent-text
-   (codex-ide-session-buffer session)
-   "\n"))
+(defun codex-ide--finish-slash-command-block (session marker status)
+  "Insert STATUS and trailing spacing at SESSION's slash command MARKER."
+  (when (markerp marker)
+    (codex-ide--slash-command-detail-line session marker status)
+    (codex-ide--insert-agent-text-at-marker
+     (codex-ide-session-buffer session) marker "\n")
+    (set-marker marker nil)))
 
 (defun codex-ide--format-captured-message (format-string args)
   "Return message text for FORMAT-STRING and ARGS, or nil."
   (when (stringp format-string)
     (apply #'format-message format-string args)))
 
-(defmacro codex-ide--with-slash-command-message-capture (session &rest body)
-  "Run BODY while appending emitted messages to SESSION's transcript."
+(cl-defmacro codex-ide--with-slash-command-message-capture ((session marker) &body body)
+  "Run BODY while inserting emitted messages at MARKER in SESSION's transcript."
   (declare (indent 1))
   `(let ((orig-message (symbol-function 'message))
          (orig-minibuffer-message (symbol-function 'minibuffer-message)))
@@ -7282,14 +7287,14 @@ LOCAL-IMAGES and IMAGE-DETAIL are forwarded to the queued turn payload."
                   (when-let* ((text (codex-ide--format-captured-message
                                      format-string
                                      args)))
-                    (codex-ide--record-slash-command-message ,session text))
+                    (codex-ide--record-slash-command-message ,session ,marker text))
                   (apply orig-message format-string args)))
                ((symbol-function 'minibuffer-message)
                 (lambda (format-string &rest args)
                   (when-let* ((text (codex-ide--format-captured-message
                                      format-string
                                      args)))
-                    (codex-ide--record-slash-command-message ,session text))
+                    (codex-ide--record-slash-command-message ,session ,marker text))
                   (apply orig-minibuffer-message format-string args))))
        ,@body)))
 
@@ -7306,7 +7311,8 @@ LOCAL-IMAGES and IMAGE-DETAIL are forwarded to the queued turn payload."
   "Submit PROMPT as a slash command for SESSION when applicable.
 Return non-nil when PROMPT was a slash command."
   (when-let* ((entry (codex-ide-slash-command-resolve-prompt prompt)))
-    (let ((buffer (codex-ide-session-buffer session)))
+    (let ((buffer (codex-ide-session-buffer session))
+          detail-marker)
       (unless (buffer-live-p buffer)
         (user-error "Current Codex session buffer is no longer live"))
       (condition-case err
@@ -7315,24 +7321,22 @@ Return non-nil when PROMPT was a slash command."
               (unless (codex-ide--input-prompt-active-p session)
                 (codex-ide--insert-input-prompt session prompt))
               (codex-ide--freeze-active-input-prompt session)
-              (codex-ide--append-slash-command-start session entry))
+              (setq detail-marker
+                    (codex-ide--append-slash-command-start session entry)))
             (with-current-buffer buffer
-              (codex-ide--with-slash-command-message-capture session
-							     (codex-ide-slash-command-execute-entry entry)))
-            (codex-ide--slash-command-detail-line session "Success")
-            (codex-ide--slash-command-block-trailing-spacing session)
+              (codex-ide--with-slash-command-message-capture (session detail-marker)
+                (codex-ide-slash-command-execute-entry entry)))
+            (codex-ide--finish-slash-command-block session detail-marker "Success")
             (codex-ide--restore-input-prompt-after-slash-command session)
             t)
         (quit
-         (codex-ide--slash-command-detail-line session "Interrupted")
-         (codex-ide--slash-command-block-trailing-spacing session)
+         (codex-ide--finish-slash-command-block session detail-marker "Interrupted")
          (codex-ide--restore-input-prompt-after-slash-command session)
          (signal (car err) (cdr err)))
         (error
-         (codex-ide--slash-command-detail-line
-          session
+         (codex-ide--finish-slash-command-block
+          session detail-marker
           (format "Failed: %s" (error-message-string err)))
-         (codex-ide--slash-command-block-trailing-spacing session)
          (codex-ide-log-message
           session
           "Slash command submission failed: %s"

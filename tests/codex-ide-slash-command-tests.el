@@ -537,6 +537,45 @@
         (should (codex-ide--input-prompt-active-p session))
         (should (string-empty-p (codex-ide--current-input session)))))))
 
+(ert-deftest codex-ide-submit-keeps-slash-command-status-above-server-output ()
+  (codex-ide-test-with-fixture temporary-file-directory
+    (with-temp-buffer
+      (codex-ide-session-mode)
+      (let ((codex-ide-slash-commands
+             '(("test" codex-ide-slash-command-test--command "Test command.")))
+            (session (make-codex-ide-session
+                      :buffer (current-buffer)
+                      :directory default-directory
+                      :thread-id "thread-1"
+                      :status "idle")))
+        (setq-local codex-ide--session session)
+        (codex-ide--insert-input-prompt session "/test")
+        (cl-letf (((symbol-function 'codex-ide-slash-command-test--command)
+                   (lambda ()
+                     (interactive)
+                     (codex-ide--handle-notification
+                      session
+                      '((method . "turn/started")
+                        (params . ((threadId . "thread-1")
+                                   (turn . ((id . "review-turn")))))))
+                     (codex-ide--handle-notification
+                      session
+                      '((method . "item/started")
+                        (params . ((threadId . "thread-1")
+                                   (turnId . "review-turn")
+                                   (item . ((id . "review-turn")
+                                            (type . "enteredReviewMode")
+                                            (review . "current changes")))))))
+                     (message "Started review"))))
+          (should (codex-ide--submit-slash-command session "/test")))
+        (save-excursion
+          (goto-char (point-min))
+          (should (search-forward "* Running slash-command" nil t))
+          (should (search-forward "  └ Started review\n  └ Success\n" nil t))
+          (should (search-forward "* Entered review mode" nil t)))
+        (should (codex-ide--input-prompt-active-p session))
+        (should (string-empty-p (codex-ide--current-input session)))))))
+
 (ert-deftest codex-ide-submit-renders-slash-command-failure ()
   (codex-ide-test-with-fixture temporary-file-directory
     (with-temp-buffer
