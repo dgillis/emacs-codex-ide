@@ -407,23 +407,38 @@ CALLBACK is called with RESULT and ERROR."
      ((member (alist-get 'author item) '("assistant" assistant)) 'assistant)
      (t nil))))
 
-(cl-defun codex-ide--list-threads (&optional session &key limit sort-key)
-  "List threads for the current working directory using SESSION.
+(defconst codex-ide-thread-list-max-included-thread-ids 100
+  "Maximum number of IDs accepted by `thread/list' in one request.")
 
-When LIMIT is nil, use `codex-ide-thread-list-default-limit'.  When
-SORT-KEY is nil, sort by `updated_at'."
+(cl-defun codex-ide--list-threads (&optional session &key limit sort-key
+                                             included-thread-ids)
+  "List threads using SESSION.
+
+When LIMIT is nil, use the number of INCLUDED-THREAD-IDS if supplied,
+or `codex-ide-thread-list-default-limit' otherwise.  When SORT-KEY is nil,
+sort by `updated_at'.  When INCLUDED-THREAD-IDS is non-nil, list those
+thread IDs across all working directories and providers."
   (setq session (or session (codex-ide--get-default-session-for-current-buffer)))
   (unless session
     (error "No Codex session available"))
   (let* ((working-dir (codex-ide-session-directory session))
-         (limit (or limit codex-ide-thread-list-default-limit))
+         (limit (or limit
+                    (and included-thread-ids (length included-thread-ids))
+                    codex-ide-thread-list-default-limit))
          (sort-key (or sort-key "updated_at"))
+         (params
+          (append
+           (unless included-thread-ids
+             `((cwd . ,working-dir)))
+           `((limit . ,limit)
+             (sortKey . ,sort-key))
+           (when included-thread-ids
+             `((includedThreadIds . ,(vconcat included-thread-ids))
+               (modelProviders . [])))))
          (result (codex-ide--request-sync
                   session
                   "thread/list"
-                  `((cwd . ,working-dir)
-                    (limit . ,limit)
-                    (sortKey . ,sort-key))))
+                  params))
          (data (alist-get 'data result)))
     (append data nil)))
 

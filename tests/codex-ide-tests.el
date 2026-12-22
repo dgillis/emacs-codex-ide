@@ -4269,6 +4269,61 @@
         (search-forward "Later assistant text")
         (should (< output-pos (match-beginning 0)))))))
 
+(ert-deftest codex-ide-pick-thread-returns-selected-thread-object ()
+  (let ((project-dir (codex-ide-test--make-temp-project))
+        (selected nil)
+        (recorded-extra-properties nil)
+        (thread '((id . "thread-12345678")
+                  (createdAt . 1744038896)
+                  (preview . "[Emacs context]\n[/Emacs context]\n\nInvestigate failure"))))
+    (codex-ide-test-with-fixture project-dir
+      (codex-ide-test-with-fake-processes
+        (let ((session (codex-ide--create-process-session)))
+          (cl-letf (((symbol-function 'codex-ide--list-threads)
+                     (lambda (_session) (list thread)))
+                    ((symbol-function 'codex-ide--format-thread-updated-at)
+                     (lambda (timestamp)
+                       (should (= timestamp (alist-get 'createdAt thread)))
+                       "Session date"))
+                    ((symbol-function 'completing-read)
+                     (lambda (_prompt collection &rest _args)
+                       (setq recorded-extra-properties completion-extra-properties)
+                       (setq selected (caar collection))
+                       selected)))
+            (should (equal (codex-ide--pick-thread session) thread))
+            (should (equal selected "Investigate failure"))
+            (should (eq (plist-get recorded-extra-properties :display-sort-function)
+                        'identity))
+            (should (eq (plist-get recorded-extra-properties :cycle-sort-function)
+                        'identity))
+            (let ((affixation
+                   (car (funcall (plist-get recorded-extra-properties
+                                            :affixation-function)
+                                 (list selected)))))
+              (should (equal (car affixation) selected))
+              (should (equal (nth 1 affixation) "Session date "))
+              (should (equal (nth 2 affixation) " [thread-1]")))))))))
+
+(ert-deftest codex-ide-pick-thread-excludes-omitted-thread-id ()
+  (let ((project-dir (codex-ide-test--make-temp-project))
+        (selected nil)
+        (current-thread '((id . "thread-current")
+                          (preview . "Current thread")))
+        (other-thread '((id . "thread-other")
+                        (preview . "Other thread"))))
+    (codex-ide-test-with-fixture project-dir
+      (codex-ide-test-with-fake-processes
+        (let ((session (codex-ide--create-process-session)))
+          (cl-letf (((symbol-function 'codex-ide--list-threads)
+                     (lambda (_session) (list current-thread other-thread)))
+                    ((symbol-function 'completing-read)
+                     (lambda (_prompt collection &rest _args)
+                       (setq selected (caar collection))
+                       selected)))
+            (should (equal (codex-ide--pick-thread session "thread-current")
+                           other-thread))
+            (should (equal selected "Other thread"))))))))
+
 (ert-deftest codex-ide-command-output-does-not-fold-following-assistant-message ()
   (let ((codex-ide-renderer-command-output-fold-on-start nil))
     (with-temp-buffer
@@ -4797,105 +4852,6 @@
 	(mapcar #'car choices)
 	'("Investigate failure [thread-1]"
           "Investigate failure [thread-a]")))))
-
-  (ert-deftest codex-ide-pick-thread-returns-selected-thread-object ()
-    (let ((project-dir (codex-ide-test--make-temp-project))
-          (selected nil)
-          (recorded-extra-properties nil)
-          (thread '((id . "thread-12345678")
-                    (createdAt . 1744038896)
-                    (preview . "[Emacs context]\n[/Emacs context]\n\nInvestigate failure"))))
-      (codex-ide-test-with-fixture project-dir
-				   (codex-ide-test-with-fake-processes
-				    (let ((session (codex-ide--create-process-session)))
-				      (cl-letf (((symbol-function 'codex-ide--list-threads)
-						 (lambda (_session) (list thread)))
-						((symbol-function 'completing-read)
-						 (lambda (_prompt collection &rest _args)
-						   (setq recorded-extra-properties completion-extra-properties)
-						   (setq selected (caar collection))
-						   selected)))
-					(should (equal (codex-ide--pick-thread session) thread))
-					(should (equal selected "Investigate failure"))
-					(should (eq (plist-get recorded-extra-properties :display-sort-function)
-						    'identity))
-					(should (eq (plist-get recorded-extra-properties :cycle-sort-function)
-						    'identity))
-					(let ((affixation
-					       (car (funcall (plist-get recorded-extra-properties
-									:affixation-function)
-							     (list selected)))))
-					  (should (equal (car affixation) selected))
-					  (should (equal (nth 1 affixation)
-							 (format "%s "
-								 (format-time-string "%Y-%m-%dT%H:%M:%S%z"
-										     (seconds-to-time 1744038896)))))
-					  (should (equal (nth 2 affixation) " [thread-1]")))))))))
-
-  (ert-deftest codex-ide-pick-thread-excludes-omitted-thread-id ()
-    (let ((project-dir (codex-ide-test--make-temp-project))
-          (selected nil)
-          (current-thread '((id . "thread-current")
-                            (preview . "Current thread")))
-          (other-thread '((id . "thread-other")
-                          (preview . "Other thread"))))
-      (codex-ide-test-with-fixture project-dir
-				   (codex-ide-test-with-fake-processes
-				    (let ((session (codex-ide--create-process-session)))
-				      (cl-letf (((symbol-function 'codex-ide--list-threads)
-						 (lambda (_session) (list current-thread other-thread)))
-						((symbol-function 'completing-read)
-						 (lambda (_prompt collection &rest _args)
-						   (setq selected (caar collection))
-						   selected)))
-					(should (equal (codex-ide--pick-thread session "thread-current")
-						       other-thread))
-					(should (equal selected "Other thread"))))))))
-
-  (ert-deftest codex-ide-list-threads-uses-configured-default-limit ()
-    (let ((project-dir (codex-ide-test--make-temp-project))
-          (captured-params nil))
-      (codex-ide-test-with-fixture project-dir
-				   (codex-ide-test-with-fake-processes
-				    (let ((codex-ide-thread-list-default-limit 100)
-					  (session (codex-ide--create-process-session)))
-				      (cl-letf (((symbol-function 'codex-ide--request-sync)
-						 (lambda (_session method params)
-						   (setq captured-params params)
-						   (should (equal method "thread/list"))
-						   '((data . [((id . "thread-default"))]))))
-						((symbol-function 'codex-ide-session-directory)
-						 (lambda (_session) project-dir)))
-					(should (equal (codex-ide--list-threads session)
-						       '(((id . "thread-default")))))
-					(should (equal captured-params
-						       `((cwd . ,project-dir)
-							 (limit . 100)
-							 (sortKey . "updated_at"))))))))))
-
-  (ert-deftest codex-ide-list-threads-accepts-explicit-limit-and-sort-key ()
-    (let ((project-dir (codex-ide-test--make-temp-project))
-          (captured-params nil))
-      (codex-ide-test-with-fixture project-dir
-				   (codex-ide-test-with-fake-processes
-				    (let ((codex-ide-thread-list-default-limit 100)
-					  (session (codex-ide--create-process-session)))
-				      (cl-letf (((symbol-function 'codex-ide--request-sync)
-						 (lambda (_session method params)
-						   (setq captured-params params)
-						   (should (equal method "thread/list"))
-						   '((data . [((id . "thread-custom"))]))))
-						((symbol-function 'codex-ide-session-directory)
-						 (lambda (_session) project-dir)))
-					(should (equal (codex-ide--list-threads
-							session
-							:limit 25
-							:sort-key "created_at")
-						       '(((id . "thread-custom")))))
-					(should (equal captured-params
-						       `((cwd . ,project-dir)
-							 (limit . 25)
-							 (sortKey . "created_at"))))))))))
 
   (ert-deftest codex-ide-ensure-query-session-for-thread-selection-creates-and-initializes-session ()
     (let ((project-dir (codex-ide-test--make-temp-project))

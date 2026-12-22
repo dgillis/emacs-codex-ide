@@ -27,6 +27,9 @@
   "Codex-Buffers"
   "Mode for listing live Codex session buffers.")
 
+(defconst codex-ide-session-buffer-list--metadata-fallback-timeout 1.0
+  "Maximum seconds to spend reading missing thread timestamps per refresh.")
+
 (defun codex-ide-session-buffer-list--last-prompt-text (session)
   "Return the last non-empty prompt text from SESSION's live buffer."
   (when-let* ((buffer (codex-ide-session-buffer session)))
@@ -62,22 +65,67 @@
            (codex-ide--thread-choice-preview preview)))
     (if (string-empty-p preview) "Untitled" preview)))
 
-(defun codex-ide-session-buffer-list--thread-metadata (sessions)
-  "Return a hash table of thread metadata for SESSIONS.
-
-Keys are cons cells of the form `(DIRECTORY . THREAD-ID)'."
+(defun codex-ide-session-buffer-list--store-thread-metadata (sessions)
+  "Return indexed metadata by thread ID for SESSIONS sharing a store."
   (let ((metadata (make-hash-table :test #'equal))
-        (loaded-directories (make-hash-table :test #'equal)))
-    (dolist (session sessions)
-      (let ((directory (codex-ide-session-directory session)))
-        (unless (gethash directory loaded-directories)
-          (puthash directory t loaded-directories)
-          (condition-case nil
-              (dolist (thread (codex-ide--thread-list-data session))
-                (puthash (cons directory (alist-get 'id thread))
-                         thread
-                         metadata))
-            (error nil)))))
+        (thread-ids
+         (seq-uniq
+          (delq nil (mapcar #'codex-ide-session-thread-id sessions)))))
+    (while thread-ids
+      (let ((batch (seq-take thread-ids
+                             codex-ide-thread-list-max-included-thread-ids)))
+        (condition-case err
+            (dolist (thread
+                     (codex-ide--list-threads
+                      (car sessions)
+                      :included-thread-ids batch))
+              (puthash (alist-get 'id thread) thread metadata))
+          (error
+           (codex-ide-log-message (car sessions) "Live session metadata lookup failed: %s"
+                                  (error-message-string err))))
+        (setq thread-ids (nthcdr (length batch) thread-ids))))
+    metadata))
+
+(defun codex-ide-session-buffer-list--read-missing-metadata (sessions metadata)
+  "Fill in missing entries in METADATA by reading SESSIONS' own threads."
+  (let ((deadline (+ (float-time)
+                     codex-ide-session-buffer-list--metadata-fallback-timeout)))
+    (while (and sessions (< (float-time) deadline))
+      (let* ((session (pop sessions))
+             (thread-id (codex-ide-session-thread-id session))
+             (remaining (- deadline (float-time))))
+        (when (and thread-id (> remaining 0)
+                   (not (alist-get 'updatedAt (gethash session metadata)))
+                   (codex-ide--live-session-p session))
+          (let ((codex-ide-request-timeout (min codex-ide-request-timeout remaining)))
+            (condition-case err
+                (when-let* ((thread (alist-get 'thread
+                                              (codex-ide--read-thread session thread-id)))
+                            ((equal (alist-get 'id thread) thread-id)))
+                  (puthash session thread metadata))
+              (error
+               (codex-ide-log-message session "Live session thread read failed: %s"
+                                      (error-message-string err))))))))))
+
+(defun codex-ide-session-buffer-list--thread-metadata (sessions)
+  "Return a hash table of thread metadata keyed by session in SESSIONS."
+  (let* ((metadata (make-hash-table :test #'eq))
+         (groups
+          (seq-group-by
+           (lambda (session)
+             ;; Give each session without a known Codex home its own lookup.
+             (or (codex-ide--session-metadata-get session :codex-home)
+                 (make-symbol "unknown-codex-home")))
+           (seq-filter #'codex-ide-session-thread-id sessions))))
+    (dolist (group groups)
+      (let* ((members (cdr group))
+             (threads (codex-ide-session-buffer-list--store-thread-metadata
+                       members)))
+        (dolist (session members)
+          (when-let* ((thread (gethash (codex-ide-session-thread-id session)
+                                       threads)))
+            (puthash session thread metadata)))))
+    (codex-ide-session-buffer-list--read-missing-metadata sessions metadata)
     metadata))
 
 (defun codex-ide-session-buffer-list--entries ()
@@ -93,14 +141,12 @@ Keys are cons cells of the form `(DIRECTORY . THREAD-ID)'."
       (mapcar
        (lambda (session)
          (let* ((buffer (codex-ide-session-buffer session))
-                (directory (codex-ide-session-directory session))
-                (thread-id (codex-ide-session-thread-id session))
-                (thread (and thread-id
-                             (gethash (cons directory thread-id) thread-metadata)))
-                (updated (if thread
-                             (codex-ide--format-thread-updated-at
-                              (alist-get 'updatedAt thread))
-                           ""))
+                (thread (gethash session thread-metadata))
+                (updated (when (and thread
+                                    (equal (alist-get 'id thread)
+                                           (codex-ide-session-thread-id session)))
+                           (codex-ide--format-thread-updated-at
+                            (alist-get 'updatedAt thread))))
                 (status (codex-ide-renderer-status-label
                          (codex-ide-session-status session))))
            (list session

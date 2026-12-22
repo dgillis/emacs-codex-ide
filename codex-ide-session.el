@@ -97,7 +97,7 @@
           (codex-ide-usage-refresh-rate-limits refresh-session)))
       session))))
 
-(defconst codex-ide-minimum-codex-version "0.140.0"
+(defconst codex-ide-minimum-codex-version "0.171.0"
   "Minimum Codex CLI version required to start app-server.")
 
 (defun codex-ide--cli-version-output ()
@@ -257,13 +257,19 @@ When KILL-LOG-BUFFER is non-nil, also kill SESSION's log buffer."
   (unless session
     (error "No Codex session available"))
   (codex-ide-log-message session "Initializing app-server session")
-  (codex-ide--request-sync
-   session
-   "initialize"
-   `((clientInfo . ((name . "emacs")
-                    (version . "0.2.0")))
-     (capabilities . ((experimentalApi . t)
-                      ,@(codex-ide-mcp-elicitation-capabilities)))))
+  (let* ((result
+          (codex-ide--request-sync
+           session
+           "initialize"
+           `((clientInfo . ((name . "emacs")
+                            (version . "0.2.0")))
+             (capabilities . ((experimentalApi . t)
+                              ,@(codex-ide-mcp-elicitation-capabilities))))))
+         (codex-home (alist-get 'codexHome result)))
+    (codex-ide--session-metadata-put
+     session :codex-home
+     (when (and (stringp codex-home) (file-name-absolute-p codex-home))
+       (directory-file-name codex-home))))
   (codex-ide--set-session-status session "idle" 'initialized)
   (unless (codex-ide--query-only-session-p session)
     (codex-ide-mention-refresh-skill-cache session))
