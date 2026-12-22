@@ -6423,7 +6423,17 @@ compatibility with older app-server payloads and global notifications."
           :turn-id (codex-ide-session-current-turn-id session))
 	 (codex-ide--update-header-line session)
 	 (unless (codex-ide-session-output-prefix-inserted session)
-           (codex-ide--begin-turn-display session)))
+           ;; Local prompt submissions prepare the transcript before sending
+           ;; turn/start. A review can start while the editable prompt is a draft.
+           (if (codex-ide--input-prompt-active-p session)
+               (with-current-buffer buffer
+                 (codex-ide--record-turn-start
+                  session
+                  (codex-ide-session-current-turn-id session)
+                  (copy-marker (codex-ide--transcript-insertion-position buffer)))
+                 (setf (codex-ide-session-output-prefix-inserted session) t)
+                 (codex-ide--insert-pending-output-indicator session))
+             (codex-ide--begin-turn-display session))))
 	("item/started"
 	 (when-let* ((item (alist-get 'item params)))
            (when (codex-ide--item-reports-turn-config-p item)
