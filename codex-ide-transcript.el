@@ -337,8 +337,7 @@ record the resulting end position with
   (append properties
           (list codex-ide-transcript-detail-kind-property
                 codex-ide-transcript-item-detail-kind)
-          (when (and (not (equal codex-ide--current-agent-item-type "exitedReviewMode"))
-                     (boundp 'codex-ide-session-transcript-detail-level)
+          (when (and (boundp 'codex-ide-session-transcript-detail-level)
                      (eq codex-ide-session-transcript-detail-level 'compact))
             (list 'invisible codex-ide-transcript-compact-hidden))))
 
@@ -3817,14 +3816,6 @@ Return the rendered detail line strings."
              (goto-char original-point))
            (set-marker original-point nil))))))))
 
-(defun codex-ide--item-detail-block (text)
-  "Format TEXT as a block of indented detail lines."
-  (mapconcat (lambda (line)
-               (codex-ide--item-detail-line
-                (if (string-empty-p line) "" line)))
-             (split-string text "\n")
-             ""))
-
 (defun codex-ide--file-change-diff-face (line)
   "Return the face to use for file-change diff LINE."
   (cond
@@ -4156,8 +4147,6 @@ COMMAND-ANALYSIS may supply the analysis for a command execution item."
        (format "Viewed image %s" (or (alist-get 'path item) "")))
       ("enteredReviewMode"
        "Entered review mode")
-      ("exitedReviewMode"
-       "Exited review mode")
       (_ nil))))
 
 (defun codex-ide--command-cwd-detail-visible-p (session cwd)
@@ -4692,6 +4681,24 @@ When COMPLETION is non-nil, render completion-specific state details."
              item-id
              (codex-ide--put-reasoning-summary-entry state summary-index entry))))))))
 
+(defun codex-ide--render-review-result (session review)
+  "Render completed REVIEW text as primary transcript output in SESSION."
+  (let ((buffer (codex-ide-session-buffer session)))
+    (when (and (buffer-live-p buffer)
+               (stringp review)
+               (not (string-blank-p review)))
+      (unless (codex-ide-session-output-prefix-inserted session)
+        (codex-ide--begin-turn-display session))
+      (codex-ide--clear-pending-output-indicator session)
+      (codex-ide--ensure-output-spacing buffer)
+      (codex-ide--append-agent-text buffer "Review results\n\n" 'bold)
+      (let ((range (codex-ide--append-agent-text
+                    buffer
+                    (if (string-suffix-p "\n" review) review (concat review "\n"))
+                    'codex-ide-review-result-face)))
+        (with-current-buffer buffer
+          (codex-ide--maybe-render-markdown-region (car range) (cdr range) t))))))
+
 (defun codex-ide--render-item-completion (&optional session item)
   "Render any completion-only details for ITEM in SESSION."
   (setq session (or session (codex-ide--get-default-session-for-current-buffer)))
@@ -4804,11 +4811,7 @@ When COMPLETION is non-nil, render completion-specific state details."
                   diff-text
                 streamed-diff)))))
         ("exitedReviewMode"
-         (when-let* ((review (alist-get 'review item)))
-           (codex-ide--append-item-detail-text
-            buffer
-            (codex-ide--item-detail-block review)
-            'codex-ide-item-detail-face)))))
+         (codex-ide--render-review-result session (alist-get 'review item)))))
     (codex-ide--clear-item-state session item-id)))
 
 (defun codex-ide--ensure-agent-message-prefix (&optional session item-id)
@@ -5288,7 +5291,7 @@ Each entry is either (:shell COMMAND) or (:detail TEXT)."
   (let* ((item (codex-ide--normalized-stored-render-item item))
          (item-type (alist-get 'type item))
          (item-id (alist-get 'id item)))
-    (when (or (equal item-type "commandExecution")
+    (when (or (member item-type '("commandExecution" "exitedReviewMode"))
               (codex-ide--summarize-item-start item))
       (when (equal item-type "fileChange")
         (codex-ide--put-current-turn-file-change session item-id item))

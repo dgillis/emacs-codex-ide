@@ -383,6 +383,11 @@ window size change."
   "Face used for item detail lines."
   :group 'codex-ide)
 
+(defface codex-ide-review-result-face
+  '((t :inherit default))
+  "Face used for completed review results."
+  :group 'codex-ide)
+
 (defface codex-ide-usage-notification-face
   '((t :inherit codex-ide-item-detail-face))
   "Face used for transcript usage metadata notifications."
