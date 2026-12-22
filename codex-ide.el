@@ -311,6 +311,7 @@ thread-list limit."
 (require 'codex-ide-window)
 (require 'codex-ide-log)
 (require 'codex-ide-protocol)
+(require 'codex-ide-review)
 (require 'codex-ide-mention)
 (require 'codex-ide-context)
 (require 'codex-ide-nav)

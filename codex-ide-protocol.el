@@ -231,6 +231,23 @@
           ,@(when include-turns
               '((includeTurns . t))))))
 
+(defun codex-ide--review-start (session target)
+  "Start an app-server review for SESSION using typed TARGET data."
+  (unless session
+    (error "No Codex session available"))
+  (let ((thread-id (codex-ide-session-thread-id session)))
+    (unless (and (stringp thread-id)
+                 (not (string-empty-p thread-id)))
+      (error "No active Codex thread to review"))
+    (unless (and (listp target)
+                 (alist-get 'type target))
+      (error "Invalid Codex review target: %S" target))
+    (codex-ide--request-sync
+     session
+     "review/start"
+     `((threadId . ,thread-id)
+       (target . ,target)))))
+
 (defun codex-ide--skills-list-params (&optional session force-reload)
   "Build `skills/list` params for SESSION.
 When FORCE-RELOAD is non-nil, ask app-server to bypass its skills cache."

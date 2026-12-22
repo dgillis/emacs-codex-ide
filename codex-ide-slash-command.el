@@ -21,6 +21,7 @@
 (autoload 'codex-ide-session-diff-open "codex-ide-diff-view" nil t)
 (autoload 'codex-ide-agent-picker "codex-ide-session" nil t)
 (autoload 'codex-ide-loop-jump-or-create "codex-ide-loop" nil t)
+(autoload 'codex-ide-review "codex-ide-review" nil t)
 (autoload 'codex-ide-status "codex-ide-status-mode" nil t)
 (autoload 'codex-ide-submit "codex-ide-transcript" nil t)
 
@@ -44,6 +45,10 @@
   '("subagents" codex-ide-agent-picker "Switch to a Codex agent thread.")
   "Alias slash command entry for the agent thread picker.")
 
+(defconst codex-ide-slash-command--review-entry
+  '("review" codex-ide-review "Review changes against a selected target.")
+  "Default slash command entry for starting a review.")
+
 (defcustom codex-ide-slash-commands
   `(,codex-ide-slash-command--agent-entry
     ("buffers" codex-ide-session-buffer-list "List live Codex session buffers.")
@@ -53,6 +58,7 @@
     ,codex-ide-slash-command--loop-entry
     ("model" codex-ide-slash-command-set-model
      "Set the model and reasoning effort for this session.")
+    ,codex-ide-slash-command--review-entry
     ("reasoning" codex-ide-slash-command-set-reasoning-effort
      "Set the reasoning effort for this session.")
     ("sessions" codex-ide-status "Open the Codex session status buffer.")
@@ -78,6 +84,19 @@ symbol, and DESCRIPTION is shown in completion annotations."
                   (list codex-ide-slash-command--loop-entry)))))
 
 (codex-ide-slash-command--ensure-core-loop-entry)
+
+(defun codex-ide-slash-command--ensure-core-review-entry ()
+  "Ensure `/review' is present after reloading older core command defaults."
+  (when (and (not (assoc "review" codex-ide-slash-commands))
+             (assoc "buffers" codex-ide-slash-commands)
+             (assoc "diff" codex-ide-slash-commands)
+             (assoc "sessions" codex-ide-slash-commands))
+    (setq codex-ide-slash-commands
+          (append codex-ide-slash-commands
+                  (list codex-ide-slash-command--review-entry))))
+  codex-ide-slash-commands)
+
+(codex-ide-slash-command--ensure-core-review-entry)
 
 (defun codex-ide-slash-command--ensure-core-agent-entries ()
   "Ensure agent picker commands exist after reloading older defaults."

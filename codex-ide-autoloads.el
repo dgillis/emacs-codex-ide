@@ -652,6 +652,17 @@ interval as the default.  Active loops are rescheduled from now.
 "Show the loop buffer attached to the current Codex session." t)
 (register-definition-prefixes "codex-ide-loop" '("codex-ide-loop-"))
 
+
+
+;;; Generated autoloads from codex-ide-review.el
+
+(autoload 'codex-ide-review "codex-ide-review"
+"Choose a target and start a Codex app-server review." t)
+(autoload 'codex-ide-review-submit-instructions "codex-ide-review"
+"Start the custom review described in the current instructions buffer." t)
+(autoload 'codex-ide-review-cancel-instructions "codex-ide-review"
+"Cancel the custom review and close the current instructions buffer." t)
+(register-definition-prefixes "codex-ide-review" '("codex-ide-review-"))
 
 ;;; End of scraped data
 
