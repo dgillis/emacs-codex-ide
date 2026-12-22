@@ -118,6 +118,20 @@ Key bindings:
 - `M-p` and `M-n` cycle prompt history while point is in the active prompt.
 - `TAB` and `S-TAB` move between clickable buttons and file links.
 
+### Reviewing changes
+
+Run `/review` in a Codex session and choose a target:
+
+- `Uncommitted changes` asks the app-server to review staged, unstaged, and
+  untracked changes.
+- `Compare with a base branch` prompts for a branch name.
+- `Review a commit` prompts for a commit SHA.
+- `Custom instructions` opens an editable text buffer. Press `C-c C-c` to
+  start the review or `C-c C-k` to cancel.
+
+Branch names and commit SHAs are passed to the Codex app-server as text. Codex
+IDE does not enumerate Git branches or commits.
+
 ### Session diff buffer
 
 Codex IDE can show a canonical diff buffer for each session. Open it with
