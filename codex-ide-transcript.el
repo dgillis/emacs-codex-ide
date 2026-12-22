@@ -337,7 +337,8 @@ record the resulting end position with
   (append properties
           (list codex-ide-transcript-detail-kind-property
                 codex-ide-transcript-item-detail-kind)
-          (when (and (boundp 'codex-ide-session-transcript-detail-level)
+          (when (and (not (equal codex-ide--current-agent-item-type "exitedReviewMode"))
+                     (boundp 'codex-ide-session-transcript-detail-level)
                      (eq codex-ide-session-transcript-detail-level 'compact))
             (list 'invisible codex-ide-transcript-compact-hidden))))
 

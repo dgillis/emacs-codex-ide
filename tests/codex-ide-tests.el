@@ -1818,6 +1818,47 @@
       (search-forward "$ echo hi")
       (should (invisible-p (match-beginning 0))))))
 
+(ert-deftest codex-ide-session-transcript-compact-keeps-review-results-visible ()
+  (with-temp-buffer
+    (codex-ide-session-mode)
+    (codex-ide-session-transcript-set-detail-level 'compact)
+    (let ((session (make-codex-ide-session
+                    :buffer (current-buffer)
+                    :directory default-directory
+                    :status "idle"
+                    :item-states (make-hash-table :test 'equal)))
+          (item '((id . "review")
+                  (type . "exitedReviewMode")
+                  (review . "Finding text"))))
+      (setq-local codex-ide--session session)
+      (codex-ide--render-item-start session item)
+      (codex-ide--render-item-completion session item)
+      (codex-ide--append-item-detail-text (current-buffer) "Finding text\n")
+      (goto-char (point-min))
+      (search-forward "Finding text")
+      (let ((review-start (match-beginning 0))
+            (review-end (match-end 0)))
+        (search-forward "Finding text")
+        (let ((detail-start (match-beginning 0)))
+          (should (equal (get-text-property
+                          review-start codex-ide-agent-item-type-property)
+                         "exitedReviewMode"))
+          (should-not (invisible-p review-start))
+          (should (invisible-p detail-start))
+          (codex-ide-session-transcript-set-detail-level 'standard)
+          (should-not (invisible-p detail-start))
+          (codex-ide-session-transcript-set-detail-level 'compact)
+          (should-not (invisible-p review-start))
+          (should (invisible-p detail-start))
+          ;; A result rendered before this change already has the item type.
+          (let ((inhibit-read-only t))
+            (put-text-property review-start review-end
+                               'invisible codex-ide-transcript-compact-hidden))
+          (should (invisible-p review-start))
+          (codex-ide-session-mode-refresh-transcript-detail-visibility)
+          (should-not (invisible-p review-start))
+          (should (invisible-p detail-start)))))))
+
 (ert-deftest codex-ide-session-transcript-compact-hides-background-detail-appends ()
   (with-temp-buffer
     (codex-ide-session-mode)

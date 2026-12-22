@@ -645,7 +645,8 @@ so users can navigate within those controls without opting out of follow mode."
 
 (defun codex-ide-session-mode--apply-detail-level-to-region (start end compact)
   "Apply transcript detail visibility between START and END.
-When COMPACT is non-nil, hide item detail regions.  Otherwise reveal them."
+When COMPACT is non-nil, hide item details except completed review results.
+Otherwise reveal item details."
   (let ((pos start))
     (while (< pos end)
       (let ((next
@@ -656,12 +657,18 @@ When COMPACT is non-nil, hide item detail regions.  Otherwise reveal them."
                    nil
                    end)
                   end)
+              (or (next-single-property-change
+                   pos codex-ide-agent-item-type-property nil end)
+                  end)
               (or (next-single-property-change pos 'invisible nil end)
                   end))))
         (when (codex-ide-session-mode--compact-detail-region-p pos)
           (let* ((current (get-text-property pos 'invisible))
                  (updated
-                  (if compact
+                  (if (and compact
+                           (not (equal (get-text-property
+                                        pos codex-ide-agent-item-type-property)
+                                       "exitedReviewMode")))
                       (codex-ide-session-mode--add-compact-invisibility current)
                     (codex-ide-session-mode--remove-compact-invisibility current))))
             (unless (equal current updated)
