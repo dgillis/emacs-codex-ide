@@ -43,11 +43,10 @@ Use `C-c C-c' to start the review and `C-c C-k' to cancel it."
 
 (defun codex-ide-review--ensure-session-ready (session)
   "Signal a user error unless SESSION is live, threaded, and idle."
-  (unless (and session (codex-ide-session-p session))
+  (unless (codex-ide-session-p session)
     (user-error "No Codex session available for review"))
-  (let ((process (codex-ide-session-process session)))
-    (unless (and process (process-live-p process))
-      (user-error "Codex app-server process is not running")))
+  (unless (codex-ide--live-session-p session)
+    (user-error "Codex app-server process is not running"))
   (unless (and (stringp (codex-ide-session-thread-id session))
                (not (string-empty-p
                      (codex-ide-session-thread-id session))))

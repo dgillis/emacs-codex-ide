@@ -23,6 +23,15 @@
                   #'codex-ide-review-cancel-instructions))
       (should (eq (key-binding (kbd "C-c C-z")) #'ignore)))))
 
+(ert-deftest codex-ide-review-requires-a-live-session ()
+  (codex-ide-test-with-fake-processes
+    (let* ((process (make-pipe-process :name "review-test"))
+           (session (make-codex-ide-session :process process :thread-id "thread-1")))
+      (should-error (codex-ide-review--ensure-session-ready nil) :type 'user-error)
+      (should (eq (codex-ide-review--ensure-session-ready session) session))
+      (delete-process process)
+      (should-error (codex-ide-review--ensure-session-ready session) :type 'user-error))))
+
 (ert-deftest codex-ide-review-sends-the-selected-target ()
   (codex-ide-test-with-fake-processes
     (with-temp-buffer
