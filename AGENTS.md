@@ -66,6 +66,10 @@ Unless instructed otherwise, adhere to the practices below.
 - Use `cl` keywords when functions have many (more than 3) parameters.
 - Tests should be organized in files resembling the source code. Ex: tests for "codex-ide-foo.el" should go in "tests/codex-ide-foo-tests.el".
 
+### GitHub operations
+
+Unless the user explicitly names another repository, perform GitHub operations against the user's fork, `Lucartas/emacs-codex-ide`. This applies to pushes, branch operations, pull requests, issues, comments, reviews, and repository metadata. For pull requests, use the fork as the base repository and its `main` branch as the target.
+
 ### Change management
 
 - Remove any `.elc` files generated during testing/validation.
